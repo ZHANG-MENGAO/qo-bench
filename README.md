@@ -1,27 +1,33 @@
 # QO-Bench
 
-**Paper**: *QO-Bench: Diagnosing Query-Operator-Preserving Retrieval over Typed Event Tuples*
+[![arXiv](https://img.shields.io/badge/arXiv-2606.04646-b31b1b.svg)](https://arxiv.org/abs/2606.04646)
+[![EMNLP 2026](https://img.shields.io/badge/EMNLP%202026-Findings-blue.svg)](https://arxiv.org/abs/2606.04646)
+[![Dataset on HF](https://img.shields.io/badge/%F0%9F%A4%97%20Datasets-qo--bench-yellow.svg)](https://huggingface.co/datasets/Mariooo/qo-bench)
+[![Code License: MIT](https://img.shields.io/badge/code-MIT-green.svg)](LICENSE)
+[![Data License: CC BY-NC 4.0](https://img.shields.io/badge/data-CC--BY--NC--4.0-lightgrey.svg)](DATA_LICENSE)
 
-**Authors**: Mengao Zhang, Xiang Yang*, Chang Liu, Tianhui Tan, Ke-Wei Huang
+**QO-Bench: Diagnosing Query-Operator-Preserving Retrieval over Typed Event Tuples**
+Accepted to *Findings of the Association for Computational Linguistics: EMNLP 2026*.
+Preprint: [arXiv:2606.04646](https://arxiv.org/abs/2606.04646)
+
+**Authors**: Mengao Zhang, Xiang Yang\*, Chang Liu, Tianhui Tan, Ke-Wei Huang
 Asian Institute of Digital Finance, National University of Singapore.
 Correspondence: Mengao Zhang (`mengaoz@nus.edu.sg`).
-*Work done during an internship at the Asian Institute of Digital Finance, National University of Singapore.
+\*Work done during an internship at the Asian Institute of Digital Finance, National University of Singapore.
 
-**Repository**: https://github.com/ZHANG-MENGAO/qo-bench
+This repository contains the **QO-Bench** benchmark, the 5 deployable
+baseline paradigms, the long-context oracle ceiling, the IE pipeline that
+derives the benchmark's ground truth, the per-paradigm predictions reported
+in the paper, and the analysis scripts behind the paper's appendices.
 
-This repository accompanies the paper. It contains the **QO-Bench**
-benchmark, the 5 deployable baseline paradigms, the long-context oracle
-ceiling, the IE pipeline that derives the benchmark's ground truth, and
-supporting documentation.
-
-## What's in this bundle
+## What's in this repository
 
 ```
-emnlp_supplementary/
+qo-bench/
 ├── README.md                          (this file)
 ├── LICENSE                            (MIT — code)
 ├── DATA_LICENSE                       (CC-BY-NC-4.0 — benchmark questions + derived data)
-├── RESPONSIBLE_NLP_CHECKLIST.md       (full ARR checklist response)
+├── RESPONSIBLE_NLP_CHECKLIST.md       (ARR responsible-NLP checklist, as submitted)
 ├── requirements.txt                   (pinned Python deps)
 │
 ├── qobench/                           (the QO-Bench Python package)
@@ -45,6 +51,8 @@ emnlp_supplementary/
 ├── extraction/                        (attestation pipeline that built the benchmark's GT)
 │   └── attestation_pipeline.py        (3-judge attestation runner; secrets scrubbed)
 │
+├── analysis/                          (scripts behind the paper's appendix analyses; see below)
+│
 └── docs/
     ├── BENCHMARK.md                   (how the 18 templates + 614 events × 22,984 articles are constructed)
     ├── BASELINES.md                   (per-baseline implementation details — all 5 paradigms + LC-oracle)
@@ -59,14 +67,15 @@ emnlp_supplementary/
   (M&A {announce, complete, cancel, rumor}, CEO change, CFO change, IPO, stock split)
 - **Templates**: 18 query templates (4 Capability A + 14 Capability B)
 - **Questions**: 785 (200 Cap A + 585 Cap B), released in `benchmark/questions/questions.jsonl.gz`
+  and mirrored on [Hugging Face](https://huggingface.co/datasets/Mariooo/qo-bench)
 - **Ground truth**: deterministic — computed from typed event tuples, no
   LLM-as-judge at scoring time
 
-## What's NOT in this bundle, and why
+## What's NOT included, and why
 
 - **No Milvus host, vLLM endpoint, or OpenRouter API key** — these are
-  external services. `docs/INFRA.md` documents what's expected; reviewers
-  would need their own infra to fully re-run.
+  external services. `docs/INFRA.md` documents what's expected; users
+  need their own infrastructure to fully re-run the retrieval baselines.
 - **No raw S&P Capital IQ KeyDev event rows** — proprietary, license forbids
   redistribution. The benchmark ships only public-identifier event tuples
   (ticker, anchor date, role, counterparty) keyed to FNSPID provenance.
@@ -74,7 +83,7 @@ emnlp_supplementary/
 - **No FNSPID news corpus** (~28 GB) — public dataset, easy to fetch
   independently (see "How to reproduce" below).
 
-The per-paradigm predictions and tolerant-scored `eval_results` referenced in
+The per-paradigm predictions and tolerant-scored `eval_results` reported in
 the paper **are** included under `qobench/baselines/<paradigm>/` for inspection
 and re-scoring.
 
@@ -92,7 +101,7 @@ and re-scoring.
 
 ## How to reproduce
 
-Everything needed to reproduce the paper's numbers is in this folder plus
+Everything needed to reproduce the paper's numbers is in this repository plus
 widely-used public infrastructure (Milvus, vLLM / Hugging Face models, the
 public FNSPID corpus). No S&P/Capital IQ access is needed: the gold answers
 are released in `benchmark/questions/questions.jsonl.gz` (the `gt` field).
@@ -104,7 +113,7 @@ python -m pip install -r requirements.txt
 # 1. Corpus. Download the public FNSPID news dataset and keep the 22,984-article
 #    subset selected by qobench/infra/v2_url_hash_whitelist.json (URL-hash list).
 #    The benchmark questions already carry their rendered natural-language text
-#    (the `question` field), produced by qobench/infra/question_renderer.py from
+#    (the `nl_question` field), produced by qobench/infra/question_renderer.py from
 #    (template id, params); rerun that module only if you regenerate questions.
 
 # 2. Answer LLM. Serve Qwen3.6-27B with vLLM and set VLLM_ENDPOINT
@@ -135,26 +144,46 @@ GraphRAG's already-run predictions and scores are in
 LLM decoding is not perfectly deterministic, so reproduced numbers should
 match the paper within small run-to-run noise rather than to the digit.
 
+## Reproducing the appendix analyses
+
+`analysis/` contains the scripts behind the paper's appendix tables, run
+against the per-paradigm `predictions/` and `eval_results/` shipped in this
+repository:
+
+| Script | Paper table / appendix |
+|---|---|
+| `coverage_at_k.py` | gold-article coverage@k sweep (App. G) |
+| `three_regime_rescore.py` | strict / ±7d / alias matching regimes (App. H.1) |
+| `compute_set_sizes.py` | answer-set-size screen (App. H.2) |
+| `macro_precision.py`, `perfect_match.py` | pool precision / F1 (App. H.3) |
+| `make_paraphrase_subset.py`, `compare_pilot.py` | question-paraphrase pilot (App. H.4) |
+| `graphrag_survival.py` | GraphRAG stage-wise field survival (App. I) |
+| `bucket_failures.py`, `mine_failure_examples.py` | failure buckets + worked examples (App. J) |
+| `internal_db_stats.py` | IE→SQL database statistics (App. F) |
+| `spot_check_intersection.py`, `find_example_question.py` | spot-check utilities |
+
+The scripts document each computation end-to-end; input paths reflect the
+authors' environment and may need adjusting to your checkout.
+
 ## License
 
 - Code: **MIT** (see `LICENSE`).
 - Benchmark questions + IE outputs: **CC-BY-NC-4.0** (see `DATA_LICENSE`).
 - Upstream sources (FNSPID, S&P Capital IQ KeyDev): see their original
-  licenses; this bundle re-uses derivative outputs only.
+  licenses; this repository re-uses derivative outputs only.
 
 ## Citation
 
 If you use QO-Bench, please cite:
 
 ```bibtex
-@misc{zhang2026qobench,
-  title         = {QO-Bench: Diagnosing Query-Operator-Preserving Retrieval over Typed Event Tuples},
-  author        = {Zhang, Mengao and Yang, Xiang and Liu, Chang and Tan, Tianhui and Huang, Ke-Wei},
-  year          = {2026},
-  eprint        = {ARXIV_ID},
-  archivePrefix = {arXiv},
-  primaryClass  = {cs.CL}
+@inproceedings{zhang2026qobench,
+  title     = {{QO-Bench}: Diagnosing Query-Operator-Preserving Retrieval over Typed Event Tuples},
+  author    = {Zhang, Mengao and Yang, Xiang and Liu, Chang and Tan, Tianhui and Huang, Ke-Wei},
+  booktitle = {Findings of the Association for Computational Linguistics: EMNLP 2026},
+  year      = {2026},
+  publisher = {Association for Computational Linguistics},
 }
 ```
 
-(Replace `ARXIV_ID` with the arXiv identifier once the preprint is posted.)
+A preprint is available as [arXiv:2606.04646](https://arxiv.org/abs/2606.04646).
